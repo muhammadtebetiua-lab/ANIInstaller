@@ -1,0 +1,168 @@
+
+name: Build ANI Installer APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/java/com/aniphone/installer
+          mkdir -p app/src/main/res/values
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "ANIInstaller"
+          include(":app")
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.aniphone.installer'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.aniphone.installer'
+                  minSdk 23
+                  targetSdk 28
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                  android:label="ANI Installer">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/aniphone/installer/MainActivity.java <<'EOF'
+          package com.aniphone.installer;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.graphics.Color;
+          import android.view.Gravity;
+          import android.widget.*;
+          import android.view.ViewGroup;
+          import android.graphics.Typeface;
+
+          public class MainActivity extends Activity {
+              @Override
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(1);
+                  root.setPadding(28, 48, 28, 28);
+                  root.setBackgroundColor(Color.rgb(12, 14, 22));
+
+                  TextView title = new TextView(this);
+                  title.setText("ANI Installer");
+                  title.setTextColor(Color.WHITE);
+                  title.setTextSize(32);
+                  title.setTypeface(null, Typeface.BOLD);
+                  root.addView(title);
+
+                  TextView subtitle = new TextView(this);
+                  subtitle.setText("Установщик ANIPhone OS");
+                  subtitle.setTextColor(Color.LTGRAY);
+                  subtitle.setTextSize(16);
+                  root.addView(subtitle);
+
+                  TextView device = new TextView(this);
+                  device.setText("\\nУстройство: " +
+                      android.os.Build.MANUFACTURER + " " +
+                      android.os.Build.MODEL +
+                      "\\nAndroid: " +
+                      android.os.Build.VERSION.RELEASE);
+                  device.setTextColor(Color.WHITE);
+                  device.setTextSize(16);
+                  root.addView(device);
+
+                  TextView status = new TextView(this);
+                  status.setText("\\nКаталог прошивок: подключение предусмотрено");
+                  status.setTextColor(Color.rgb(100, 220, 180));
+                  root.addView(status);
+
+                  Button catalog = new Button(this);
+                  catalog.setText("Проверить обновления");
+                  root.addView(catalog);
+
+                  catalog.setOnClickListener(v ->
+                      status.setText("Каталог ANIPhone OS будет подключён следующим этапом."));
+
+                  setContentView(root);
+              }
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          org.gradle.parallel=false
+          org.gradle.workers.max=2
+          EOF
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ANI-Installer-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
