@@ -1,3 +1,4 @@
+
 name: Build ANI Installer APK
 
 on:
@@ -23,6 +24,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Check ANI Core library
+        run: |
+          test -f app/libs/core-release.aar
+
       - name: Create Android project
         run: |
           mkdir -p app/src/main/java/com/aniphone/installer
@@ -35,6 +40,7 @@ jobs:
                   gradlePluginPortal()
               }
           }
+
           dependencyResolutionManagement {
               repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
               repositories {
@@ -42,6 +48,7 @@ jobs:
                   mavenCentral()
               }
           }
+
           rootProject.name = "ANIInstaller"
           include(":app")
           EOF
@@ -68,12 +75,22 @@ jobs:
                   versionCode 3
                   versionName '1.2'
               }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation files('libs/core-release.aar')
           }
           EOF
 
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
+
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="ANI Installer">
@@ -202,16 +219,14 @@ jobs:
 
                   OrganicView organic = new OrganicView(this);
                   content.addView(organic,
-                      new LinearLayout.LayoutParams(
-                          -1, dp(155)));
+                      new LinearLayout.LayoutParams(-1, dp(155)));
 
                   addSpace(content, 22);
 
                   LinearLayout deviceCard = new LinearLayout(this);
                   deviceCard.setOrientation(LinearLayout.VERTICAL);
                   deviceCard.setPadding(dp(18), dp(17), dp(18), dp(17));
-                  deviceCard.setBackground(shape(
-                      Color.rgb(42, 31, 57), 22));
+                  deviceCard.setBackground(shape(Color.rgb(42, 31, 57), 22));
 
                   deviceCard.addView(text("МОЁ УСТРОЙСТВО", 11,
                       Color.rgb(195, 158, 226)));
@@ -220,8 +235,7 @@ jobs:
 
                   TextView device = text(
                       android.os.Build.MANUFACTURER + " " +
-                      android.os.Build.MODEL,
-                      19, Color.WHITE);
+                      android.os.Build.MODEL, 19, Color.WHITE);
                   device.setTypeface(null, Typeface.BOLD);
                   deviceCard.addView(device);
 
@@ -235,11 +249,9 @@ jobs:
                   LinearLayout updateCard = new LinearLayout(this);
                   updateCard.setOrientation(LinearLayout.VERTICAL);
                   updateCard.setPadding(dp(18), dp(18), dp(18), dp(18));
-                  updateCard.setBackground(shape(
-                      Color.rgb(53, 35, 72), 22));
+                  updateCard.setBackground(shape(Color.rgb(53, 35, 72), 22));
 
-                  TextView updateTitle = text("ANIPhone OS", 23,
-                      Color.WHITE);
+                  TextView updateTitle = text("ANIPhone OS", 23, Color.WHITE);
                   updateTitle.setTypeface(null, Typeface.BOLD);
                   updateCard.addView(updateTitle);
 
@@ -256,8 +268,7 @@ jobs:
                   checkButton.setTextColor(Color.WHITE);
                   checkButton.setAllCaps(false);
                   checkButton.setTextSize(15);
-                  checkButton.setBackground(shape(
-                      Color.rgb(139, 83, 190), 16));
+                  checkButton.setBackground(shape(Color.rgb(139, 83, 190), 16));
 
                   updateCard.addView(checkButton,
                       new LinearLayout.LayoutParams(-1, dp(54)));
@@ -268,16 +279,14 @@ jobs:
                   LinearLayout catalogCard = new LinearLayout(this);
                   catalogCard.setOrientation(LinearLayout.VERTICAL);
                   catalogCard.setPadding(dp(18), dp(17), dp(18), dp(17));
-                  catalogCard.setBackground(shape(
-                      Color.rgb(42, 31, 57), 22));
+                  catalogCard.setBackground(shape(Color.rgb(42, 31, 57), 22));
 
                   catalogCard.addView(text("КАТАЛОГ ANI", 11,
                       Color.rgb(195, 158, 226)));
 
                   addSpace(catalogCard, 9);
 
-                  status = text("Каталог ещё не проверен",
-                      15, Color.WHITE);
+                  status = text("Каталог ещё не проверен", 15, Color.WHITE);
                   catalogCard.addView(status);
 
                   addSpace(catalogCard, 10);
@@ -297,8 +306,7 @@ jobs:
                   content.addView(footer);
 
                   scroll.addView(content);
-                  page.addView(scroll, new LinearLayout.LayoutParams(
-                      -1, 0, 1));
+                  page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
                   LinearLayout nav = new LinearLayout(this);
                   nav.setGravity(Gravity.CENTER);
@@ -316,9 +324,7 @@ jobs:
                           : Color.rgb(157, 141, 174));
 
                       item.setGravity(Gravity.CENTER);
-
-                      nav.addView(item, new LinearLayout.LayoutParams(
-                          0, dp(38), 1));
+                      nav.addView(item, new LinearLayout.LayoutParams(0, dp(38), 1));
                   }
 
                   page.addView(nav);
@@ -337,8 +343,7 @@ jobs:
 
                       try {
                           URL url = new URL(CATALOG_URL);
-                          connection = (HttpURLConnection)
-                              url.openConnection();
+                          connection = (HttpURLConnection) url.openConnection();
 
                           connection.setRequestMethod("GET");
                           connection.setConnectTimeout(15000);
@@ -363,36 +368,26 @@ jobs:
 
                           reader.close();
 
-                          JSONObject json =
-                              new JSONObject(result.toString());
-
-                          String product = json.optString(
-                              "product", "ANIPhone OS");
-
-                          String channel = json.optString(
-                              "channel", "unknown");
-
-                          JSONArray versions =
-                              json.optJSONArray("versions");
+                          JSONObject json = new JSONObject(result.toString());
+                          String product = json.optString("product", "ANIPhone OS");
+                          String channel = json.optString("channel", "unknown");
+                          JSONArray versions = json.optJSONArray("versions");
 
                           StringBuilder info = new StringBuilder();
                           info.append("Продукт: ").append(product);
                           info.append("\nКанал: ").append(channel);
 
                           if (versions == null || versions.length() == 0) {
-                              info.append(
-                                  "\n\nПока нет опубликованных прошивок.");
+                              info.append("\n\nПока нет опубликованных прошивок.");
                           } else {
                               info.append("\n\nДоступные версии:");
 
                               for (int i = 0; i < versions.length(); i++) {
-                                  JSONObject item =
-                                      versions.getJSONObject(i);
+                                  JSONObject item = versions.getJSONObject(i);
 
                                   String name = item.optString(
                                       "version",
-                                      item.optString(
-                                          "versionName", "Без названия"));
+                                      item.optString("versionName", "Без названия"));
 
                                   info.append("\n\n• ").append(name);
 
@@ -416,8 +411,8 @@ jobs:
                           runOnUiThread(() -> {
                               status.setText("Не удалось загрузить каталог");
                               catalogInfo.setText(
-                                  "Проверь интернет-соединение.\n" +
-                                  "Ошибка: " + e.getMessage());
+                                  "Проверь интернет-соединение.\nОшибка: " +
+                                  e.getMessage());
                               checkButton.setEnabled(true);
                           });
                       } finally {
@@ -436,8 +431,7 @@ jobs:
 
               public class OrganicView extends View {
 
-                  private final Paint paint = new Paint(
-                      Paint.ANTI_ALIAS_FLAG);
+                  private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
                   public OrganicView(Activity context) {
                       super(context);
@@ -505,3 +499,4 @@ jobs:
         with:
           name: ANI-Installer-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
