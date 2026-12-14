@@ -1,4 +1,3 @@
-
 name: Build ANI Installer APK
 
 on:
@@ -67,8 +66,8 @@ jobs:
                   applicationId 'com.aniphone.installer'
                   minSdk 23
                   targetSdk 28
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode 2
+                  versionName '1.1'
               }
           }
           EOF
@@ -76,9 +75,11 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
+
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
                   android:label="ANI Installer">
+
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -97,18 +98,37 @@ jobs:
           import android.app.Activity;
           import android.os.Bundle;
           import android.graphics.Color;
-          import android.view.Gravity;
-          import android.widget.*;
-          import android.view.ViewGroup;
           import android.graphics.Typeface;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.*;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.io.BufferedReader;
+          import java.io.InputStreamReader;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
 
           public class MainActivity extends Activity {
+
+              private TextView status;
+              private TextView catalogInfo;
+              private Button checkButton;
+
+              private final ExecutorService executor =
+                  Executors.newSingleThreadExecutor();
+
+              private static final String CATALOG_URL =
+                  "https://raw.githubusercontent.com/muhammadtebetiua-lab/ANIPhoneOS-Firmware/main/versions.json";
+
               @Override
-              public void onCreate(Bundle b) {
-                  super.onCreate(b);
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
 
                   LinearLayout root = new LinearLayout(this);
-                  root.setOrientation(1);
+                  root.setOrientation(LinearLayout.VERTICAL);
                   root.setPadding(28, 48, 28, 28);
                   root.setBackgroundColor(Color.rgb(12, 14, 22));
 
@@ -126,28 +146,136 @@ jobs:
                   root.addView(subtitle);
 
                   TextView device = new TextView(this);
-                  device.setText("\\nУстройство: " +
+                  device.setText(
+                      "\nУстройство: " +
                       android.os.Build.MANUFACTURER + " " +
                       android.os.Build.MODEL +
-                      "\\nAndroid: " +
-                      android.os.Build.VERSION.RELEASE);
+                      "\nAndroid: " +
+                      android.os.Build.VERSION.RELEASE
+                  );
                   device.setTextColor(Color.WHITE);
                   device.setTextSize(16);
                   root.addView(device);
 
-                  TextView status = new TextView(this);
-                  status.setText("\\nКаталог прошивок: подключение предусмотрено");
+                  status = new TextView(this);
+                  status.setText("\nКаталог: ещё не проверен");
                   status.setTextColor(Color.rgb(100, 220, 180));
+                  status.setTextSize(15);
                   root.addView(status);
 
-                  Button catalog = new Button(this);
-                  catalog.setText("Проверить обновления");
-                  root.addView(catalog);
+                  catalogInfo = new TextView(this);
+                  catalogInfo.setTextColor(Color.WHITE);
+                  catalogInfo.setTextSize(15);
+                  catalogInfo.setPadding(0, 20, 0, 20);
+                  root.addView(catalogInfo);
 
-                  catalog.setOnClickListener(v ->
-                      status.setText("Каталог ANIPhone OS будет подключён следующим этапом."));
+                  checkButton = new Button(this);
+                  checkButton.setText("Проверить обновления");
+                  root.addView(checkButton);
+
+                  checkButton.setOnClickListener(v -> checkCatalog());
 
                   setContentView(root);
+              }
+
+              private void checkCatalog() {
+                  checkButton.setEnabled(false);
+                  status.setText("Подключаемся к каталогу ANI...");
+                  catalogInfo.setText("");
+
+                  executor.execute(() -> {
+                      HttpURLConnection connection = null;
+
+                      try {
+                          URL url = new URL(CATALOG_URL);
+                          connection = (HttpURLConnection) url.openConnection();
+                          connection.setRequestMethod("GET");
+                          connection.setConnectTimeout(15000);
+                          connection.setReadTimeout(15000);
+
+                          int responseCode = connection.getResponseCode();
+
+                          if (responseCode != 200) {
+                              throw new Exception("HTTP " + responseCode);
+                          }
+
+                          BufferedReader reader = new BufferedReader(
+                              new InputStreamReader(
+                                  connection.getInputStream(), "UTF-8"
+                              )
+                          );
+
+                          StringBuilder result = new StringBuilder();
+                          String line;
+
+                          while ((line = reader.readLine()) != null) {
+                              result.append(line);
+                          }
+
+                          reader.close();
+
+                          JSONObject json = new JSONObject(result.toString());
+                          String product = json.optString("product", "ANIPhone OS");
+                          String channel = json.optString("channel", "unknown");
+                          JSONArray versions = json.optJSONArray("versions");
+
+                          StringBuilder info = new StringBuilder();
+                          info.append("Продукт: ").append(product);
+                          info.append("\nКанал: ").append(channel);
+
+                          if (versions == null || versions.length() == 0) {
+                              info.append("\n\nПока нет опубликованных прошивок.");
+                          } else {
+                              info.append("\n\nДоступные версии:");
+
+                              for (int i = 0; i < versions.length(); i++) {
+                                  JSONObject item = versions.getJSONObject(i);
+
+                                  String version = item.optString(
+                                      "version",
+                                      item.optString("versionName", "Без названия")
+                                  );
+
+                                  info.append("\n\n• ").append(version);
+
+                                  String description = item.optString(
+                                      "description",
+                                      item.optString("changelog", "")
+                                  );
+
+                                  if (!description.isEmpty()) {
+                                      info.append("\n").append(description);
+                                  }
+                              }
+                          }
+
+                          runOnUiThread(() -> {
+                              status.setText("Каталог успешно загружен!");
+                              catalogInfo.setText(info.toString());
+                              checkButton.setEnabled(true);
+                          });
+
+                      } catch (Exception e) {
+                          runOnUiThread(() -> {
+                              status.setText("Не удалось получить каталог.");
+                              catalogInfo.setText(
+                                  "Проверь интернет-соединение.\nОшибка: " +
+                                  e.getMessage()
+                              );
+                              checkButton.setEnabled(true);
+                          });
+                      } finally {
+                          if (connection != null) {
+                              connection.disconnect();
+                          }
+                      }
+                  });
+              }
+
+              @Override
+              protected void onDestroy() {
+                  super.onDestroy();
+                  executor.shutdown();
               }
           }
           EOF
